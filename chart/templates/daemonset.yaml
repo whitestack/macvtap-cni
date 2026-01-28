@@ -1,0 +1,69 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ include "chart.fullname" . }}-cni
+  labels:
+  {{- include "chart.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      name: macvtap-cni
+    {{- include "chart.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        name: macvtap-cni
+      {{- include "chart.selectorLabels" . | nindent 8 }}
+    spec:
+      containers:
+      - command:
+        - /macvtap-deviceplugin
+        - -v
+        - "3"
+        - -logtostderr
+        env:
+        - name: KUBERNETES_CLUSTER_DOMAIN
+          value: {{ quote .Values.kubernetesClusterDomain }}
+        envFrom:
+        - configMapRef:
+            name: {{ include "chart.fullname" . }}-deviceplugin-config
+        image: {{ .Values.cni.macvtapCni.image.repository }}:{{ .Values.cni.macvtapCni.image.tag
+          | default .Chart.AppVersion }}
+        imagePullPolicy: {{ .Values.cni.macvtapCni.imagePullPolicy }}
+        name: macvtap-cni
+        resources: {{- toYaml .Values.cni.macvtapCni.resources | nindent 10 }}
+        securityContext: {{- toYaml .Values.cni.macvtapCni.containerSecurityContext | nindent
+          10 }}
+        terminationMessagePolicy: FallbackToLogsOnError
+        volumeMounts:
+        - mountPath: /var/lib/kubelet/device-plugins
+          name: deviceplugin
+      hostNetwork: true
+      hostPID: true
+      initContainers:
+      - command:
+        - cp
+        - /macvtap-cni
+        - /host/opt/cni/bin/macvtap
+        env:
+        - name: KUBERNETES_CLUSTER_DOMAIN
+          value: {{ quote .Values.kubernetesClusterDomain }}
+        image: {{ .Values.cni.installCni.image.repository }}:{{ .Values.cni.installCni.image.tag
+          | default .Chart.AppVersion }}
+        imagePullPolicy: {{ .Values.cni.installCni.imagePullPolicy }}
+        name: install-cni
+        resources: {{- toYaml .Values.cni.installCni.resources | nindent 10 }}
+        securityContext: {{- toYaml .Values.cni.installCni.containerSecurityContext | nindent
+          10 }}
+        volumeMounts:
+        - mountPath: /host/opt/cni/bin
+          mountPropagation: Bidirectional
+          name: cni
+      priorityClassName: system-node-critical
+      volumes:
+      - hostPath:
+          path: /var/lib/kubelet/device-plugins
+        name: deviceplugin
+      - hostPath:
+          path: /opt/cni/bin
+        name: cni

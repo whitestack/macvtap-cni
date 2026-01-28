@@ -4,7 +4,7 @@ DEVICE_PLUGIN_CONFIG_MAP_NAME ?= macvtap-deviceplugin-config
 IMAGE_NAME ?= macvtap-cni
 IMAGE_REGISTRY ?= quay.io/kubevirt
 IMAGE_PULL_POLICY ?= Always
-IMAGE_TAG ?= latest
+IMAGE_TAG ?= $(shell ./hack/version.sh)
 
 NAMESPACE ?= default
 
@@ -120,6 +120,29 @@ test/unit: $(GO)
 manifests:
 	IMAGE_REGISTRY=$(IMAGE_REGISTRY) IMAGE_NAME=$(IMAGE_NAME) IMAGE_TAG=$(IMAGE_TAG) CNI_MOUNT_PATH=$(CNI_MOUNT_PATH) NAMESPACE=$(NAMESPACE) IMAGE_PULL_POLICY=$(IMAGE_PULL_POLICY) DEVICE_PLUGIN_CONFIG_MAP_NAME=$(DEVICE_PLUGIN_CONFIG_MAP_NAME) ./hack/generate-manifests.sh
 
+# update for major version updates to YQ_VERSION! see https://github.com/mikefarah/yq
+YQ_API_VERSION = v4
+YQ_VERSION = v4.44.1
+YQ = $(shell pwd)/bin/yq
+yq: ## Download yq locally if necessary.
+	@[ -f $(YQ) ] || env -u GOROOT -u GOFLAGS GOBIN=$(shell pwd)/bin go install github.com/mikefarah/yq/$(YQ_API_VERSION)@$(YQ_VERSION)
+
+# https://pkg.go.dev/github.com/arttor/helmify?tab=versions
+HELMIFY_VERSION = v0.4.18
+HELMIFY = $(shell pwd)/bin/helmify
+helmify: ## Download helmify locally if necessary.
+	@[ -f $(HELMIFY) ] || env -u GOROOT -u GOFLAGS GOBIN=$(shell pwd)/bin go install github.com/arttor/helmify/cmd/helmify@$(HELMIFY_VERSION)
+
+chart: manifests helmify yq
+	rm -rf chart/
+	cat manifests/namespace.yaml manifests/macvtap.yaml manifests/configmap.yaml | $(HELMIFY)
+	# Update chart version, appVersion, name and description
+	$(YQ) -i '.version = "$(IMAGE_TAG:v%=%)"' chart/Chart.yaml
+	$(YQ) -i '.appVersion = "$(IMAGE_TAG:v%=%)"' chart/Chart.yaml
+	$(YQ) -i '.name = "$(IMAGE_NAME)"' chart/Chart.yaml
+	$(YQ) -i '.description = "CNI plugin for Kubernetes that enables pods to connect to host network interfaces via macvtap devices"' chart/Chart.yaml
+
+
 vendor: $(GO)
 	$(GO) mod tidy
 	$(GO) mod vendor
@@ -149,6 +172,7 @@ build-multiarch-macvtap-podman:
 	all \
 	build-multiarch-macvtap-docker \
 	build-multiarch-macvtap-podman \
+	chart \
 	check \
 	cluster-up \
 	cluster-down \
@@ -156,6 +180,7 @@ build-multiarch-macvtap-podman:
 	docker-build \
 	docker-push \
 	format \
+	helmify \
 	manifests \
 	test/unit \
 	vendor \
@@ -163,4 +188,5 @@ build-multiarch-macvtap-podman:
 	goimports-check \
 	goimports-format \
 	whitespace-check \
-	whitespace-format
+	whitespace-format \
+	yq

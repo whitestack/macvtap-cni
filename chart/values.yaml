@@ -1,0 +1,32 @@
+cni:
+  installCni:
+    containerSecurityContext:
+      privileged: true
+    image:
+      repository: quay.io/kubevirt/macvtap-cni
+      tag: v0.13.1
+    imagePullPolicy: Always
+    resources:
+      requests:
+        cpu: 10m
+        memory: 15Mi
+  macvtapCni:
+    containerSecurityContext:
+      privileged: true
+    image:
+      repository: quay.io/kubevirt/macvtap-cni
+      tag: v0.13.1
+    imagePullPolicy: Always
+    resources:
+      requests:
+        cpu: 60m
+        memory: 30Mi
+devicepluginConfig:
+  dpMacvtapConf: |-
+    [ {
+        "name" : "eth0",
+        "lowerDevice" : "eth0",
+        "mode": "bridge",
+        "capacity" : 50
+     } ]
+kubernetesClusterDomain: cluster.local
